@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GPT (連網版)對話</title>
+  <style>
+    body{font-family:system-ui,-apple-system;max-width:800px;margin:40px auto;padding:0 16px}
+    .msg{white-space:pre-wrap;border:1px solid #ddd;border-radius:8px;padding:8px 12px;margin:8px 0}
+    .u{background:#f7fbff}
+    .a{background:#fbfff7}
+    textarea{width:100%;height:100px}
+    button{padding:8px 16px}
+  </style>
+</head>
+<body>
+  <h2>GPT (連網、對話記憶版) Demo</h2>
+  <div>
+    <label>Conversation ID：<input id="cid" placeholder="留空自動建立"/></label>
+  </div>
+  <div id="box"></div>
+  <textarea id="inp" placeholder="輸入你的訊息…"></textarea>
+  <div><button id="send">送出</button></div>
+  <script>
+    async function send(){
+      const cid = document.getElementById('cid').value.trim();
+      const msg = document.getElementById('inp').value.trim();
+      if(!msg) return;
+      add('user', msg);
+      document.getElementById('inp').value='';
+      const r = await fetch('/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({conversation_id: cid?Number(cid):undefined, message: msg})});
+      const j = await r.json();
+      if(j.assistant){ add('assistant', j.assistant); if(!cid){document.getElementById('cid').value=j.conversation_id} }
+      else{ add('assistant', '錯誤：'+JSON.stringify(j)); }
+    }
+    function add(role, text){
+      const d=document.createElement('div'); d.className='msg '+(role==='user'?'u':'a'); d.textContent=(role==='user'?'你':'助理')+'：\n'+text; document.getElementById('box').appendChild(d); window.scrollTo(0,document.body.scrollHeight);
+    }
+    document.getElementById('send').onclick=send;
+    document.getElementById('inp').addEventListener('keydown', e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter') send(); });
+  </script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+const socket = io('/', { path: '/socket.io/' , transports: ['websocket'] , forceNew: true, withCredentials: false});
+const ns = '/chat_tool';
+const s = io(ns, { path: '/socket.io/' });
+
+s.on('connect', ()=> console.log('ws connected'));
+s.on('ready',   (d)=> console.log('ready', d));
+s.on('assistant', (d)=> console.log('assistant', d));
+s.on('error', (e)=> console.error('ws error', e));
+
+// 送訊息
+function sendWS(cid, text){
+  s.emit('user_message', { conversation_id: cid, message: text });
+}
+</script>
+</body>
+</html>

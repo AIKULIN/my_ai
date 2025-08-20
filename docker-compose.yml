@@ -1,0 +1,61 @@
+version: "3.9"
+services:
+  api:
+    build: .
+    container_name: gptoss_api
+    env_file: [.env]
+    volumes:
+      - ./chat_memory.db:/app/chat_memory.db
+    depends_on: [ollama, redis]
+    networks: [appnet]
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    runtime: nvidia
+    environment:
+      - OLLAMA_KEEP_ALIVE=30m
+      #- OLLAMA_NUM_PARALLEL=4 #多並發吞吐↑，單請求首 token 可能略慢
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - ollama_models:/root/.ollama
+    networks: [appnet]
+
+  redis:
+    image: redis:7-alpine
+    container_name: gptoss_redis
+    networks: [appnet]
+
+  nginx:
+    image: nginx:1.22-alpine
+    container_name: gptoss_nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [api, ollama]
+    networks: [appnet]
+
+#  telegram_bot:
+#    build: .
+#    container_name: telegram_bot
+#    command: ["python", "telegram_bot.py"]
+#    environment:
+#      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+#      - API_BASE=http://api:8080
+#    depends_on:
+#      - api
+#    networks: [appnet]
+
+volumes:
+  ollama_models:
+
+networks:
+  appnet:
+    driver: bridge
